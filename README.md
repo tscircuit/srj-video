@@ -31,6 +31,7 @@ Pipeline 9 is the default. The default timing is designed for inspection:
 - the solver is sampled every 10 iterations;
 - consecutive identical visuals are deduplicated;
 - meaningful Pipeline stage transitions are held for at least 500 ms;
+- the completed Pipeline switches to its clean final-output visualization;
 - the final frame is held for 2 seconds.
 
 ```text

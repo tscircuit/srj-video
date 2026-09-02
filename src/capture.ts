@@ -31,10 +31,18 @@ export const captureSolverFrames = async ({
   let observedStage = getStageName(solver);
   let previousHash: string | null = null;
 
-  const capture = async (stageChanged: boolean): Promise<void> => {
+  const capture = async ({
+    stageChanged,
+    final = false,
+  }: {
+    stageChanged: boolean;
+    final?: boolean;
+  }): Promise<void> => {
     let graphics: GraphicsObject;
     try {
-      graphics = await getGraphics(solver, view);
+      graphics = final
+        ? await getFinalGraphics(solver, view)
+        : await getGraphics(solver, view);
     } catch (error) {
       visualizationErrors++;
       if (captureErrors === "fail" || frames.length === 0) throw error;
@@ -63,7 +71,7 @@ export const captureSolverFrames = async ({
     previousHash = hash;
   };
 
-  await capture(true);
+  await capture({ stageChanged: true });
 
   while (!solver.solved && !solver.failed) {
     if (solver.iterations >= maxIterations) {
@@ -89,7 +97,9 @@ export const captureSolverFrames = async ({
       solver.failed ||
       failure !== null;
 
-    if (shouldCapture) await capture(stageChanged);
+    if (shouldCapture) {
+      await capture({ stageChanged, final: solver.solved });
+    }
     if (frames.length >= maxFrames && !solver.solved && !solver.failed) {
       failure = new Error(
         `Reached --max-frames ${maxFrames} before Pipeline completed. Increase --every or --max-frames.`,
@@ -120,6 +130,55 @@ const getGraphics = async (
     return solver.preview();
   }
   return solver.visualize();
+};
+
+const getFinalGraphics = async (
+  solver: SolverLike,
+  view: VisualizationView,
+): Promise<GraphicsObject> => {
+  if (solver.visualizeFinalOutput) return solver.visualizeFinalOutput();
+
+  if (solver.finalVisualize) {
+    const finalGraphics = await solver.finalVisualize();
+    if (finalGraphics) return finalGraphics;
+  }
+
+  return getLastStepGraphicsObject(await getGraphics(solver, view));
+};
+
+export const getLastStepGraphicsObject = (
+  graphics: GraphicsObject,
+): GraphicsObject => {
+  const collections = [
+    graphics.lines,
+    graphics.points,
+    graphics.circles,
+    graphics.rects,
+    graphics.polygons,
+    graphics.arrows,
+    graphics.texts,
+  ];
+  const steps = collections
+    .flatMap((collection) =>
+      (collection ?? []).map((item) => (item as { step?: number }).step),
+    )
+    .filter((step): step is number => typeof step === "number");
+  if (steps.length === 0) return graphics;
+
+  const lastStep = Math.max(...steps);
+  const keepLastStep = <T>(collection: T[] | undefined): T[] | undefined =>
+    collection?.filter((item) => (item as { step?: number }).step === lastStep);
+
+  return {
+    ...graphics,
+    lines: keepLastStep(graphics.lines),
+    points: keepLastStep(graphics.points),
+    circles: keepLastStep(graphics.circles),
+    rects: keepLastStep(graphics.rects),
+    polygons: keepLastStep(graphics.polygons),
+    arrows: keepLastStep(graphics.arrows),
+    texts: keepLastStep(graphics.texts),
+  };
 };
 
 const getStageName = (solver: SolverLike): string => {
