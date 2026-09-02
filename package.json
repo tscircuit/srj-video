@@ -1,0 +1,30 @@
+{
+  "name": "srj-video",
+  "version": "0.1.0",
+  "description": "Render tscircuit SimpleRouteJson autorouter pipelines as deterministic videos",
+  "type": "module",
+  "bin": {
+    "srj-video": "./src/cli.ts"
+  },
+  "scripts": {
+    "build": "bun build --compile --minify --outfile dist/srj-video src/cli.ts",
+    "check": "biome check .",
+    "format": "biome check --write --unsafe .",
+    "install:local": "bun run build && bun scripts/install-local.ts",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@tscircuit/capacity-autorouter": "^0.0.865",
+    "commander": "^14.0.0",
+    "graphics-debug": "^0.0.99"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^1.9.4",
+    "@types/bun": "^1.2.23",
+    "typescript": "^5.9.3"
+  },
+  "engines": {
+    "bun": ">=1.2.0"
+  },
+  "license": "MIT"
+}
