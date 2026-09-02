@@ -1,7 +1,8 @@
 # srj-video
 
 Render a tscircuit `SimpleRouteJson` file as a deterministic autorouter video.
-Select any exported autorouter Pipeline from 1 through 10.
+Select any built-in autorouter Pipeline from 1 through 10 or load a custom
+JavaScript/TypeScript autorouter module.
 
 ## Install
 
@@ -39,6 +40,8 @@ Usage: srj-video [options] [input]
 
 Options:
   -p, --pipeline <number>       Autorouter Pipeline 1-10 (default: "9")
+  -a, --autorouter <file>       Custom JS/TS autorouter module
+  --autorouter-export <name>    Select a named export from the custom module
   -o, --output <path>           Output .mp4 or .webm path
   --view <view>                 visualize or preview
   --every <iterations>          Capture every N solver iterations
@@ -49,6 +52,31 @@ Options:
 
 Use `srj-video --help` for all rendering and safety options. FFmpeg is read
 from `PATH`; set `SRJ_VIDEO_FFMPEG_PATH` to select a different executable.
+
+## Custom autorouters
+
+Pass any local JavaScript or TypeScript module with `--autorouter` instead of
+selecting a built-in Pipeline:
+
+```bash
+srj-video board.srj.json --autorouter ./my-autorouter.ts
+```
+
+The module can export a `createSolver` factory:
+
+```ts
+import { MyAutorouter } from "./my-router-code"
+
+export const createSolver = (srj) => new MyAutorouter(srj)
+```
+
+A default-exported factory or solver class also works. The returned solver must
+provide `solved`, `failed`, `iterations`, `step()`, and `visualize()`; optional
+methods such as `preview()` and `visualizeFinalOutput()` are used when present.
+If the module has one callable named export, it is selected automatically. For
+files with several callable exports, add `--autorouter-export SolverName`.
+Module imports resolve normally relative to the custom file. `--autorouter` and
+`--pipeline` cannot be supplied together.
 
 ## Codex skill
 

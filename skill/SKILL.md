@@ -1,6 +1,6 @@
 ---
 name: srj-video
-description: Render tscircuit SimpleRouteJson (SRJ) autorouter runs as videos. Use when asked to visualize, inspect, or compare routing Pipeline behavior from an SRJ JSON file.
+description: Render built-in or custom tscircuit autorouter runs as videos from SimpleRouteJson (SRJ). Use when asked to visualize, inspect, or compare routing behavior.
 ---
 
 # SRJ Video
@@ -25,7 +25,18 @@ hold. Override them only when the user requests different pacing or sampling.
 For Pipeline comparisons, render the same SRJ and options once per Pipeline,
 using distinct output filenames.
 
-The final frame is the selected Pipeline's clean output visualization. Do not
+For a custom autorouter module, pass its local JavaScript or TypeScript file:
+
+```bash
+srj-video input.srj.json --autorouter ./my-autorouter.ts --output custom.mp4
+```
+
+The module must export `createSolver(srj)`, a default factory, or a default
+solver class. A single named class/factory is detected automatically; use
+`--autorouter-export <name>` when the file exports several functions or classes.
+Do not combine `--autorouter` with `--pipeline`.
+
+The final frame is the selected autorouter's clean output visualization. Do not
 combine intermediate visualizations into the final frame.
 
 ## Useful commands
@@ -33,6 +44,7 @@ combine intermediate visualizations into the final frame.
 ```bash
 srj-video --list-pipelines
 srj-video input.srj.json --pipeline 7 --output routing-pipeline7.mp4
+srj-video input.srj.json --autorouter ./my-autorouter.ts --output custom.mp4
 srj-video input.srj.json --pipeline 9 --speed 0.25 --stage-hold 1000
 srj-video --help
 ```

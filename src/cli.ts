@@ -4,6 +4,7 @@ import { basename, extname, resolve } from "node:path";
 import type { SimpleRouteJson } from "@tscircuit/capacity-autorouter";
 import { Command } from "commander";
 import { captureSolverFrames } from "./capture";
+import { loadCustomAutorouter } from "./custom-autorouter";
 import {
   PIPELINE_DESCRIPTIONS,
   createPipelineSolver,
@@ -15,12 +16,15 @@ import type {
   CameraMode,
   CaptureErrorMode,
   PipelineNumber,
+  SolverLike,
   VideoFormat,
   VisualizationView,
 } from "./types";
 
 type CliOptions = {
   pipeline: string;
+  autorouter?: string;
+  autorouterExport?: string;
   output?: string;
   format?: string;
   view: string;
@@ -41,11 +45,17 @@ type CliOptions = {
 const program = new Command();
 program
   .name("srj-video")
-  .description(
-    "Render a selectable tscircuit autorouter Pipeline from SRJ JSON",
-  )
+  .description("Render built-in or custom tscircuit autorouters from SRJ JSON")
   .argument("[input]", "Path to a SimpleRouteJson .json file")
   .option("-p, --pipeline <number>", "Autorouter Pipeline 1-10", "9")
+  .option(
+    "-a, --autorouter <file>",
+    "Custom JS/TS autorouter module instead of a built-in Pipeline",
+  )
+  .option(
+    "--autorouter-export <name>",
+    "Named solver factory/class export in the custom module",
+  )
   .option("-o, --output <path>", "Output .mp4 or .webm path")
   .option("--format <format>", "Video format: mp4 or webm")
   .option(
@@ -73,78 +83,117 @@ program
   .option("--final-hold <seconds>", "Final frame hold", "2")
   .option("--camera <mode>", "Camera bounds: stable or all", "stable")
   .option("--list-pipelines", "List selectable Pipelines")
-  .action(async (input: string | undefined, options: CliOptions) => {
-    if (options.listPipelines) {
-      printPipelines();
-      return;
-    }
-    if (!input) throw new Error("An SRJ JSON input path is required.");
+  .action(
+    async (
+      input: string | undefined,
+      options: CliOptions,
+      command: Command,
+    ) => {
+      if (options.listPipelines) {
+        printPipelines();
+        return;
+      }
+      if (!input) throw new Error("An SRJ JSON input path is required.");
 
-    const pipeline = parsePipelineNumber(options.pipeline);
-    const every = parsePositiveInteger(options.every, "--every");
-    const speed = parsePositiveNumber(options.speed, "--speed");
-    const stageHoldMs = parseNonNegativeNumber(
-      options.stageHold,
-      "--stage-hold",
-    );
-    const fps = parsePositiveNumber(options.fps, "--fps");
-    const maxFrames = parsePositiveInteger(options.maxFrames, "--max-frames");
-    const maxIterations = parsePositiveInteger(
-      options.maxIterations,
-      "--max-iterations",
-    );
-    const width = parseEvenPositiveInteger(options.width, "--width");
-    const height = parseEvenPositiveInteger(options.height, "--height");
-    const finalHoldSeconds = parseNonNegativeNumber(
-      options.finalHold,
-      "--final-hold",
-    );
-    const view = parseView(options.view);
-    const captureErrors = parseCaptureErrors(options.captureErrors);
-    const camera = parseCamera(options.camera);
-    const format = resolveFormat(options);
-    const outputPath =
-      options.output ?? `${getInputName(input)}-pipeline${pipeline}.${format}`;
-    const srj = await loadSrj(input);
+      if (options.autorouterExport && !options.autorouter) {
+        throw new Error("--autorouter-export requires --autorouter.");
+      }
 
-    console.log(
-      `Running Pipeline ${pipeline} (${PIPELINE_DESCRIPTIONS[pipeline]}) at ${speed}x...`,
-    );
-    const solver = createPipelineSolver({ pipeline, srj });
-    const captured = await captureSolverFrames({
-      solver,
-      view,
-      every,
-      stageHoldMs,
-      maxFrames,
-      maxIterations,
-      captureErrors,
-    });
-    const rendered = await renderVideo({
-      frames: captured.frames,
-      outputPath,
-      format,
-      fps,
-      speed,
-      width,
-      height,
-      finalHoldSeconds,
-      camera,
-    });
-
-    console.log(
-      `Created ${rendered.outputPath} from ${captured.frames.length} unique visual frames (${rendered.encodedFrames} timed frames, ${captured.iterations} solver iterations).`,
-    );
-    if (captured.visualizationErrors > 0) {
-      console.warn(
-        `Held the previous valid frame across ${captured.visualizationErrors} visualization error(s).`,
+      if (
+        options.autorouter &&
+        command.getOptionValueSource("pipeline") === "cli"
+      ) {
+        throw new Error("Use either --autorouter or --pipeline, not both.");
+      }
+      const pipeline = options.autorouter
+        ? null
+        : parsePipelineNumber(options.pipeline);
+      const every = parsePositiveInteger(options.every, "--every");
+      const speed = parsePositiveNumber(options.speed, "--speed");
+      const stageHoldMs = parseNonNegativeNumber(
+        options.stageHold,
+        "--stage-hold",
       );
-    }
-    if (captured.failure) {
-      console.error(`Pipeline failed: ${captured.failure.message}`);
-      process.exitCode = 1;
-    }
-  });
+      const fps = parsePositiveNumber(options.fps, "--fps");
+      const maxFrames = parsePositiveInteger(options.maxFrames, "--max-frames");
+      const maxIterations = parsePositiveInteger(
+        options.maxIterations,
+        "--max-iterations",
+      );
+      const width = parseEvenPositiveInteger(options.width, "--width");
+      const height = parseEvenPositiveInteger(options.height, "--height");
+      const finalHoldSeconds = parseNonNegativeNumber(
+        options.finalHold,
+        "--final-hold",
+      );
+      const view = parseView(options.view);
+      const captureErrors = parseCaptureErrors(options.captureErrors);
+      const camera = parseCamera(options.camera);
+      const format = resolveFormat(options);
+      const customAutorouterPath = options.autorouter
+        ? resolve(options.autorouter)
+        : null;
+      const routerName = customAutorouterPath
+        ? `autorouter-${getModuleName(customAutorouterPath)}`
+        : `pipeline${pipeline}`;
+      const outputPath =
+        options.output ?? `${getInputName(input)}-${routerName}.${format}`;
+      const srj = await loadSrj(input);
+
+      let solver: SolverLike;
+      if (customAutorouterPath) {
+        solver = await loadCustomAutorouter({
+          modulePath: customAutorouterPath,
+          srj,
+          exportName: options.autorouterExport,
+        });
+        console.log(
+          `Running custom autorouter ${customAutorouterPath} at ${speed}x...`,
+        );
+      } else {
+        if (pipeline === null) {
+          throw new Error("A built-in Pipeline number is required.");
+        }
+        solver = createPipelineSolver({ pipeline, srj });
+        console.log(
+          `Running Pipeline ${pipeline} (${PIPELINE_DESCRIPTIONS[pipeline]}) at ${speed}x...`,
+        );
+      }
+      const captured = await captureSolverFrames({
+        solver,
+        view,
+        every,
+        stageHoldMs,
+        maxFrames,
+        maxIterations,
+        captureErrors,
+      });
+      const rendered = await renderVideo({
+        frames: captured.frames,
+        outputPath,
+        format,
+        fps,
+        speed,
+        width,
+        height,
+        finalHoldSeconds,
+        camera,
+      });
+
+      console.log(
+        `Created ${rendered.outputPath} from ${captured.frames.length} unique visual frames (${rendered.encodedFrames} timed frames, ${captured.iterations} solver iterations).`,
+      );
+      if (captured.visualizationErrors > 0) {
+        console.warn(
+          `Held the previous valid frame across ${captured.visualizationErrors} visualization error(s).`,
+        );
+      }
+      if (captured.failure) {
+        console.error(`Autorouter failed: ${captured.failure.message}`);
+        process.exitCode = 1;
+      }
+    },
+  );
 
 program
   .command("skill")
@@ -276,6 +325,12 @@ const getInputName = (inputPath: string): string =>
   basename(inputPath)
     .replace(/\.srj\.json$/i, "")
     .replace(/\.json$/i, "");
+
+const getModuleName = (modulePath: string): string =>
+  basename(modulePath)
+    .replace(/\.[^.]+$/, "")
+    .replace(/[^a-z0-9_-]+/gi, "-")
+    .replace(/^-+|-+$/g, "") || "custom";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
