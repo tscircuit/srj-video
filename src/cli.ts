@@ -10,6 +10,7 @@ import {
   parsePipelineNumber,
 } from "./pipelines";
 import { renderVideo } from "./render";
+import { installSkill, skillMarkdown } from "./skill";
 import type {
   CameraMode,
   CaptureErrorMode,
@@ -144,6 +145,38 @@ program
       process.exitCode = 1;
     }
   });
+
+program
+  .command("skill")
+  .description("Print or install the bundled Codex skill for srj-video")
+  .option("--install", "Install the skill into Codex")
+  .option(
+    "--directory <path>",
+    "Skills directory (default: $CODEX_HOME/skills or ~/.codex/skills)",
+  )
+  .option("--force", "Replace a different existing srj-video skill")
+  .action(
+    async (options: {
+      install?: boolean;
+      directory?: string;
+      force?: boolean;
+    }) => {
+      if (!options.install) {
+        process.stdout.write(skillMarkdown);
+        return;
+      }
+
+      const result = await installSkill({
+        skillsDirectory: options.directory,
+        force: options.force,
+      });
+      console.log(
+        result.status === "installed"
+          ? `Installed srj-video skill at ${result.path}`
+          : `srj-video skill is already installed at ${result.path}`,
+      );
+    },
+  );
 
 const loadSrj = async (inputPath: string): Promise<SimpleRouteJson> => {
   const absolutePath = resolve(inputPath);

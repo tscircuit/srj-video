@@ -50,6 +50,24 @@ Options:
 Use `srj-video --help` for all rendering and safety options. FFmpeg is read
 from `PATH`; set `SRJ_VIDEO_FFMPEG_PATH` to select a different executable.
 
+## Codex skill
+
+The CLI carries its own Codex skill, so its workflow and defaults are easy to
+discover without separate documentation:
+
+```bash
+# Print the skill
+srj-video skill
+
+# Install it for Codex
+srj-video skill --install
+```
+
+By default this installs to `$CODEX_HOME/skills/srj-video/SKILL.md`, or
+`~/.codex/skills/srj-video/SKILL.md` when `CODEX_HOME` is unset. Use
+`--directory <path>` to choose another skills directory. An existing modified
+skill is preserved unless `--force` is supplied.
+
 ## Examples
 
 Slower stage-by-stage inspection:
