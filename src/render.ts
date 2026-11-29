@@ -2,13 +2,11 @@ import { spawn } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import {
-  type GraphicsObject,
-  type Viewbox,
-  getBounds,
-  getPngBufferFromGraphicsObject,
-} from "graphics-debug";
+import { type Viewbox, getPngBufferFromGraphicsObject } from "graphics-debug";
+import { getVideoViewbox } from "./get-video-viewbox";
 import type { CameraMode, CapturedFrame, VideoFormat } from "./types";
+
+export { getVideoViewbox };
 
 export const renderVideo = async ({
   frames,
@@ -87,49 +85,6 @@ export const expandHeldFrames = (
     }
   }
   return expanded;
-};
-
-export const getVideoViewbox = (
-  frames: GraphicsObject[],
-  camera: CameraMode = "stable",
-): Viewbox => {
-  const allBounds = frames.map((frame) => getBounds(frame));
-  const bounds =
-    camera === "stable" ? withoutExtremeBounds(allBounds) : allBounds;
-  const viewbox = {
-    minX: Math.min(...bounds.map((bound) => bound.minX)),
-    maxX: Math.max(...bounds.map((bound) => bound.maxX)),
-    minY: Math.min(...bounds.map((bound) => bound.minY)),
-    maxY: Math.max(...bounds.map((bound) => bound.maxY)),
-  };
-
-  if (viewbox.minX === viewbox.maxX) {
-    viewbox.minX -= 0.5;
-    viewbox.maxX += 0.5;
-  }
-  if (viewbox.minY === viewbox.maxY) {
-    viewbox.minY -= 0.5;
-    viewbox.maxY += 0.5;
-  }
-  return viewbox;
-};
-
-const withoutExtremeBounds = (bounds: Viewbox[]): Viewbox[] => {
-  if (bounds.length < 3) return bounds;
-  const widths = bounds
-    .map((bound) => bound.maxX - bound.minX)
-    .sort((a, b) => a - b);
-  const heights = bounds
-    .map((bound) => bound.maxY - bound.minY)
-    .sort((a, b) => a - b);
-  const medianWidth = widths[Math.floor(widths.length / 2)] ?? 0;
-  const medianHeight = heights[Math.floor(heights.length / 2)] ?? 0;
-  const filtered = bounds.filter(
-    (bound) =>
-      bound.maxX - bound.minX <= medianWidth * 4 &&
-      bound.maxY - bound.minY <= medianHeight * 4,
-  );
-  return filtered.length > 0 ? filtered : bounds;
 };
 
 const renderPngFrames = async ({
