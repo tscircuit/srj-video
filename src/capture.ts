@@ -71,16 +71,18 @@ export const captureSolverFrames = async ({
     previousHash = hash;
   };
 
-  await capture({ stageChanged: true });
+  await capture({ stageChanged: true, final: solver.solved });
 
+  let stepsExecuted = 0;
   while (!solver.solved && !solver.failed) {
-    if (solver.iterations >= maxIterations) {
+    if (stepsExecuted >= maxIterations || solver.iterations >= maxIterations) {
       failure = new Error(
         `Reached --max-iterations ${maxIterations} before Pipeline completed.`,
       );
       break;
     }
 
+    stepsExecuted += 1;
     try {
       await solver.step();
     } catch (error) {
@@ -158,14 +160,21 @@ export const getLastStepGraphicsObject = (
     graphics.arrows,
     graphics.texts,
   ];
-  const steps = collections
-    .flatMap((collection) =>
-      (collection ?? []).map((item) => (item as { step?: number }).step),
-    )
-    .filter((step): step is number => typeof step === "number");
-  if (steps.length === 0) return graphics;
-
-  const lastStep = Math.max(...steps);
+  let lastStep = Number.NEGATIVE_INFINITY;
+  for (const collection of collections) {
+    if (!collection) continue;
+    for (const item of collection) {
+      const step = (item as { step?: number }).step;
+      if (
+        typeof step === "number" &&
+        Number.isFinite(step) &&
+        step > lastStep
+      ) {
+        lastStep = step;
+      }
+    }
+  }
+  if (!Number.isFinite(lastStep)) return graphics;
   const keepLastStep = <T>(collection: T[] | undefined): T[] | undefined =>
     collection?.filter((item) => (item as { step?: number }).step === lastStep);
 

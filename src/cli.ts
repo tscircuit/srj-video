@@ -245,8 +245,12 @@ const loadSrj = async (inputPath: string): Promise<SimpleRouteJson> => {
   if (!Array.isArray(value.obstacles)) {
     throw new Error("SRJ must contain an obstacles array.");
   }
-  if (typeof value.layerCount !== "number") {
-    throw new Error("SRJ must contain a numeric layerCount.");
+  if (
+    typeof value.layerCount !== "number" ||
+    !Number.isInteger(value.layerCount) ||
+    value.layerCount < 1
+  ) {
+    throw new Error("SRJ must contain a positive integer layerCount.");
   }
   return value as unknown as SimpleRouteJson;
 };
@@ -314,8 +318,9 @@ const parsePositiveNumber = (value: string, option: string): number => {
 };
 
 const parseNonNegativeNumber = (value: string, option: string): number => {
-  const parsed = Number(value);
-  if (!Number.isFinite(parsed) || parsed < 0) {
+  const trimmed = value.trim();
+  const parsed = Number(trimmed);
+  if (!trimmed || !Number.isFinite(parsed) || parsed < 0) {
     throw new Error(`${option} must be non-negative, received "${value}".`);
   }
   return parsed;

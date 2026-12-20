@@ -16,8 +16,9 @@ export type InstallSkillResult = {
 };
 
 export const getDefaultSkillsDirectory = (): string => {
-  const codexHome = process.env.CODEX_HOME
-    ? resolve(process.env.CODEX_HOME)
+  const trimmedCodexHome = process.env.CODEX_HOME?.trim();
+  const codexHome = trimmedCodexHome
+    ? resolve(trimmedCodexHome)
     : join(homedir(), ".codex");
   return join(codexHome, "skills");
 };

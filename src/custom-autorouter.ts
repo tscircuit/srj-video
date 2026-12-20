@@ -75,7 +75,12 @@ const selectSolverExport = (
   exportName?: string,
 ): SolverFactory | SolverConstructor => {
   if (exportName) {
-    const selected = autorouterModule[exportName];
+    const selected = Object.prototype.hasOwnProperty.call(
+      autorouterModule,
+      exportName,
+    )
+      ? autorouterModule[exportName]
+      : undefined;
     if (typeof selected !== "function") {
       throw new Error(
         `Custom autorouter export "${exportName}" was not found or is not a function/class.`,
@@ -127,4 +132,4 @@ const assertSolverLike: (
 
 const isClass = (value: unknown): boolean =>
   typeof value === "function" &&
-  /^class\s/.test(Function.prototype.toString.call(value));
+  /^class(?:\s|\{)/.test(Function.prototype.toString.call(value));
